@@ -19,7 +19,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-DEFAULT_AGENTS_FILE = "Agents Included in daily inbox.xlsx"
+DEFAULT_AGENTS_FILE = "Book2.xlsx"
 
 # --- Custom CSS for High-End Orange Cash Aesthetic ---
 st.markdown("""
@@ -388,17 +388,18 @@ def dispatch_schedule_logs(df, mode_label, action_type, excel_bytes, filename):
 
             if not ws.get_all_values():
                 ws.append_row([
-                    "Timestamp", "Action", "Mode", "PID", "INS", "Agent Name", "Shift", "From", "To"
+                    "Timestamp", "Action", "Mode", "PID", "Profile", "Agent Name", "Shift", "From", "To"
                 ])
 
             rows_to_append = []
             for _, row in df.iterrows():
+                profile_val = row.get("Profile", row.get("INS", ""))
                 rows_to_append.append([
                     cairo_now,
                     action_type,
                     mode_label,
                     str(row.get("PID", "")),
-                    str(row.get("INS", "")),
+                    str(profile_val),
                     str(row.get("Agent Name", "")),
                     str(row.get("Shift", "")),
                     str(row.get("From", "")),
@@ -500,7 +501,7 @@ with col2:
             agents_source_label = f"Custom Update: {custom_agents_file.name} ({len(df_agents)} Agents)"
         elif os.path.exists(DEFAULT_AGENTS_FILE):
             df_agents = load_df(DEFAULT_AGENTS_FILE)
-            agents_source_label = f"Built-in Master List ({len(df_agents)} Agents)"
+            agents_source_label = f"Built-in Master List ({DEFAULT_AGENTS_FILE}, {len(df_agents)} Agents)"
         else:
             st.error(f"Default file '{DEFAULT_AGENTS_FILE}' not found. Please upload it above.")
 
@@ -564,7 +565,7 @@ if att_file is not None and df_agents is not None:
     df_agents_clean.columns = [str(c).strip() for c in df_agents_clean.columns]
     agents_cols_lower = {c.lower(): c for c in df_agents_clean.columns}
     agents_pid_col = agents_cols_lower.get('pid', df_agents_clean.columns[0])
-    profile_col = agents_cols_lower.get('profile')
+    profile_col = agents_cols_lower.get('profile') or agents_cols_lower.get('ins')
 
     df_agents_clean['PID_clean'] = df_agents_clean[agents_pid_col].astype(str).str.strip().str.replace(r'\.0$', '', regex=True)
     included_pids = set(df_agents_clean['PID_clean'])
@@ -572,13 +573,13 @@ if att_file is not None and df_agents is not None:
     df_filtered = df_filtered[df_filtered['PID_clean'].isin(included_pids)].copy()
     df_filtered = df_filtered.drop_duplicates(subset=['PID_clean']).reset_index(drop=True)
 
-    # Map INS (Profile)
+    # Map Profile
     if profile_col:
         df_agents_unique = df_agents_clean.drop_duplicates(subset=['PID_clean'])
-        ins_map = dict(zip(df_agents_unique['PID_clean'], df_agents_unique[profile_col].astype(str).str.strip()))
-        df_filtered['INS_val'] = df_filtered['PID_clean'].map(ins_map).fillna("")
+        profile_map = dict(zip(df_agents_unique['PID_clean'], df_agents_unique[profile_col].astype(str).str.strip()))
+        df_filtered['Profile_val'] = df_filtered['PID_clean'].map(profile_map).fillna("")
     else:
-        df_filtered['INS_val'] = ""
+        df_filtered['Profile_val'] = ""
 
     df_filtered['Agent_clean'] = df_filtered[agent_col].astype(str).str.strip()
     df_filtered['Shift_clean'] = df_filtered[start_col].apply(format_shift_time)
@@ -627,7 +628,7 @@ if att_file is not None and df_agents is not None:
                 if profile_col:
                     res_df = pd.DataFrame({
                         "PID": final_agents['PID_clean'],
-                        "INS": final_agents['INS_val'],
+                        "Profile": final_agents['Profile_val'],
                         "Agent Name": final_agents['Agent_clean'],
                         "Shift": final_agents['Shift_clean']
                     })
